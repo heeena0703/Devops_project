@@ -1,19 +1,20 @@
-# Python DevOps Demo – CI with GitHub Actions and Docker
+# Python DevOps Demo – CI, Docker and Docker Hub
 
-A beginner-friendly DevOps project that packages a small Python Flask application with Docker and automatically tests the code and builds a Docker image using GitHub Actions.
+A beginner-friendly DevOps project that packages a Python Flask application with Docker and uses GitHub Actions to test the application, build and test a Docker container, and publish versioned Docker images to Docker Hub.
 
 ## Project features
 
 - Python Flask web application
 - Home page and JSON health/status endpoints
 - Automated tests using pytest
-- Docker image build
+- Docker image build and container smoke tests
 - GitHub Actions workflow triggered by pushes and pull requests to `main`
-- Step-by-step guide for running the container on an Ubuntu EC2 instance
+- Automatic Docker Hub publishing on pushes to `main`
+- Manual AWS EC2 deployment guide (EC2 deployment is not performed by this repository workflow)
 
 ## Technology stack
 
-Python 3.12, Flask, pytest, Docker, Git, GitHub, GitHub Actions and AWS EC2 (deployment guide).
+Python 3.12, Flask, pytest, Docker, Git, GitHub, GitHub Actions, Docker Hub and AWS EC2 (manual deployment guide).
 
 ## Project structure
 
@@ -32,7 +33,7 @@ Devops_project/
 └── requirements.txt
 ```
 
-## Run locally
+## Run locally without Docker
 
 1. Install Python 3.12 or later and Git.
 2. Clone the repository:
@@ -96,44 +97,64 @@ docker stop python-devops-demo
 docker rm python-devops-demo
 ```
 
-## GitHub Actions workflow
+## GitHub Actions CI and Docker Hub publishing
 
-The workflow at `.github/workflows/ci.yml` runs automatically on pushes and pull requests targeting `main`. It checks out the code, installs Python dependencies, runs the pytest test suite, and builds the Docker image.
+The workflow at `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`.
 
-To view a run, open the repository's **Actions** tab. A successful run confirms that the automated tests passed and the Docker image build completed on the GitHub-hosted runner.
+For each run it:
+1. Checks out the source code and installs Python dependencies.
+2. Runs the automated pytest suite.
+3. Builds the Docker image.
+4. Starts a container and checks the home, health and status endpoints.
+5. Stops and removes the test container.
+6. For pushes to `main` only, signs in to Docker Hub using GitHub Actions secrets and publishes the image with `latest` and the commit SHA tags.
 
-## Optional deployment to AWS EC2 (Ubuntu)
+The repository must have these Actions secrets configured:
+- `DOCKERHUB_USERNAME`: Docker Hub username.
+- `DOCKERHUB_TOKEN`: Docker Hub access token with permission to push images.
 
-This section is a deployment guide. It does not mean the application has already been deployed to an EC2 instance.
+Docker Hub image: https://hub.docker.com/r/heena0103/python-devops-demo
 
-1. Create an Ubuntu EC2 instance in your AWS account.
-2. In its security group, allow inbound SSH (port 22) from your own IP address and HTTP (port 80) from the intended visitors. Avoid opening SSH to everyone.
+To inspect pipeline results, open the repository's **Actions** tab.
+
+## Optional manual deployment to AWS EC2 (Ubuntu)
+
+This is a documented deployment procedure only. The application has **not** been deployed to an EC2 instance as part of this project, and no EC2 resources are created by the GitHub Actions workflow.
+
+### Before you start
+
+Launching EC2, storing an EBS volume, or using public IPv4 can incur AWS charges depending on your account, region, and Free Tier/credit eligibility. Check the AWS pricing and billing dashboard before creating resources. Stop or terminate resources when no longer needed; stopping an instance does not necessarily remove storage or public IPv4 charges.
+
+### Deployment steps
+
+1. Create an Ubuntu EC2 instance only after checking the expected cost.
+2. In its security group, allow inbound SSH (port 22) from your own IP address and HTTP (port 80) from intended visitors. Do not open SSH to everyone.
 3. Connect to the instance using your downloaded key pair and the correct Ubuntu username.
-4. Install Docker using the current official Docker Engine instructions for Ubuntu: https://docs.docker.com/engine/install/ubuntu/
-5. Clone this repository on the EC2 instance:
+4. Install Docker Engine using the current official instructions: https://docs.docker.com/engine/install/ubuntu/
+5. Pull the published image and start the container:
 
    ```bash
-   git clone https://github.com/heeena0703/Devops_project.git
-   cd Devops_project
+   sudo docker pull heena0103/python-devops-demo:latest
+   sudo docker run -d --restart unless-stopped --name python-devops-demo -p 80:5000 heena0103/python-devops-demo:latest
    ```
 
-6. Build and start the container, mapping public HTTP port 80 to the app's port 5000:
+6. Visit `http://YOUR_EC2_PUBLIC_IPV4/` and check `http://YOUR_EC2_PUBLIC_IPV4/health`.
 
-   ```bash
-   sudo docker build -t python-devops-demo:latest .
-   sudo docker run -d --restart unless-stopped --name python-devops-demo -p 80:5000 python-devops-demo:latest
-   ```
+Replace the placeholder with the instance's public IPv4 address. Keep your private key private. Never commit AWS access keys, SSH private keys, passwords, Docker Hub tokens, or other secrets to this repository.
 
-7. Visit `http://YOUR_EC2_PUBLIC_IPV4/` and check `http://YOUR_EC2_PUBLIC_IPV4/health`.
+To stop and remove the container:
 
-Replace the placeholder with your instance's public IPv4 address. Keep your private key private. Never commit AWS access keys, SSH private keys, passwords, or other secrets to this repository.
+```bash
+sudo docker stop python-devops-demo
+sudo docker rm python-devops-demo
+```
 
-## Current automation scope
+## Current implementation status
 
-Automated: tests and Docker image build in GitHub Actions.
-
-Not automated in this starter version: pushing the image to Docker Hub or deploying to EC2. Those steps require your registry account and/or AWS instance details and securely configured GitHub Actions secrets. They should only be added after the credentials and deployment target are set up.
+- **Implemented and tested in GitHub Actions:** Python tests, Docker image build, Docker container smoke tests, and Docker Hub image publishing.
+- **Documented but not performed:** Manual deployment to AWS EC2.
+- **Not included:** Automated EC2 deployment, Kubernetes/EKS, Prometheus or Grafana monitoring.
 
 ## Learning outcomes
 
-This project demonstrates a basic Python application, automated testing, containerization, and a GitHub Actions CI workflow. The EC2 section provides a manual deployment path for learning cloud hosting.
+This project demonstrates a Python web application, automated testing, Docker containerization, CI automation with GitHub Actions, and publishing container images to Docker Hub. It also includes a documented manual path for deploying the image to an AWS EC2 server.
