@@ -1,4 +1,4 @@
-name: Python CI and Docker Build
+name: Python CI, Docker Test and Docker Hub Publish
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: ["main"]
 
 jobs:
-  test-and-build:
+  test-build-and-publish:
     runs-on: ubuntu-latest
 
     steps:
@@ -60,3 +60,30 @@ jobs:
         run: |
           docker stop python-devops-demo || true
           docker rm python-devops-demo || true
+
+      # Publish only from a push to main. Pull requests can test/build,
+      # but do not receive repository secrets or publish images.
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker tag python-devops-demo:latest "$DOCKERHUB_USERNAME/python-devops-demo:latest"
+          docker tag python-devops-demo:latest "$DOCKERHUB_USERNAME/python-devops-demo:$IMAGE_TAG"
+
+      - name: Push Docker image to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker push "$DOCKERHUB_USERNAME/python-devops-demo:latest"
+          docker push "$DOCKERHUB_USERNAME/python-devops-demo:$IMAGE_TAG"
